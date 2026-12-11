@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>خريطة المدينة التعليمية التفاعلية</title>
+    <!-- مكتبة GSAP (ملف gsap.min.js بجانب الصفحات): تُستعمل لحركة طفو المرشدة -->
+    <script src="gsap.min.js"></script>
+
+    <style>
+        /* الخط: ملفا Cairo في مجلد fonts بجانب الصفحات (لا يحتاج إنترنت) */
+        @font-face { font-family: 'Cairo'; src: url('fonts/Cairo-Regular.ttf'); font-weight: 400; }
+        @font-face { font-family: 'Cairo'; src: url('fonts/Cairo-Bold.ttf'); font-weight: 700; }
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Cairo', sans-serif;
+            background-color: #e0f2fe;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* --- الشريط العلوي: أزرار دائرية بأيقونات فقط --- */
+        .top-dashboard {
+            position: fixed;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 94%;
+            max-width: 1200px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-sizing: border-box;
+            direction: rtl;
+            z-index: 1000;
+            pointer-events: none;
+        }
+
+        .top-group {
+            display: flex;
+            gap: 14px;
+            align-items: center;
+        }
+
+        .round-button {
+            position: relative;
+            width: 68px;
+            height: 68px;
+            padding: 0;
+            border-radius: 50%;
+            background-color: rgba(255, 255, 255, 0.95);
+            border: 3px solid #ffffff;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            pointer-events: auto;
+            transition: transform 0.2s ease;
+            text-decoration: none;
+        }
+
+        .round-button:hover {
+            transform: scale(1.08);
+        }
+
+        .button-icon {
+            width: 40px;
+            height: 40px;
+            object-fit: contain;
+        }
+
+        /* أيقونة الصوت دائرية بلونها، فتملأ الزر كاملاً */
+        #soundIconImage { width: 100%; height: 100%; border-radius: 50%; }
+
+        @keyframes iconBounce {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            50% { transform: translateY(-3px) rotate(-4deg); }
+            75% { transform: translateY(0) rotate(4deg); }
+        }
+
+        .mail-icon-image {
+            width: 44px;
+            height: 50px;
+            object-fit: contain;
+            animation: iconBounce 1.8s infinite ease-in-out;
+        }
+
+        .mail-badge {
+            background-color: #dc2626;
+            color: white;
+            font-size: 0.85rem;
+            font-weight: bold;
+            padding: 2px 7px;
+            border-radius: 50%;
+            position: absolute;
+            top: -3px;
+            right: 0px;
+            border: 2px solid #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        /* --- حاوية الخريطة الأساسية (تم تكبيرها قليلاً) --- */
+        .map-container {
+            position: relative;
+            width: fit-content;          /* الحاوية تلتف على الصورة تماماً */
+            max-width: 94%;
+            margin-top: 12px;            /* الخريطة تبدأ من أعلى الشاشة فتكبر */
+            margin-bottom: 12px;
+            border-radius: 25px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+            background-color: #ffffff;
+        }
+
+        .city-map-image {
+            display: block;
+            width: auto;
+            height: auto;
+            max-width: min(94vw, 1200px);
+            max-height: calc(100vh - 24px);   /* تظهر الخريطة كاملة دون تمرير */
+        }
+
+        /* --- العناصر الحية المتحركة (مكبرة قليلاً) --- */
+        .animated-element {
+            position: absolute;
+            pointer-events: none;
+            z-index: 5;
+            object-fit: contain;
+        }
+
+        .animated-sun {
+            top: 5%;
+            left: 78%;
+            width: 90px;
+            height: 90px;
+            animation: sunSway 5s infinite ease-in-out;
+            transform-origin: center center;
+        }
+        @keyframes sunSway {
+            0%, 100% { transform: rotate(-10deg); }
+            50% { transform: rotate(10deg); }
+        }
+
+        .animated-cloud-1 {
+            top: 4%;
+            left: -15%;
+            width: 115px;
+            animation: cloudCross1 18s linear infinite;
+        }
+        .animated-cloud-2 {
+            top: 9%;
+            left: -20%;
+            width: 125px;
+            animation: cloudCross2 24s linear infinite;
+        }
+        @keyframes cloudCross1 {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(1400px); }
+        }
+        @keyframes cloudCross2 {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(1450px); }
+        }
+
+        .animated-bird-container-1 {
+            top: 20%;
+            right: -15%;
+            left: auto;
+            animation: birdCrossRight1 22s linear infinite;
+        }
+
+        .animated-bird-container-2 {
+            top: 85%;
+            right: -15%;
+            left: auto;
+            animation: birdCrossRight2 26s linear infinite;
+        }
+
+        .bird-image {
+            width: 50px;
+            object-fit: contain;
+        }
+        .animated-bird-container-2 .bird-image {
+            width: 45px;
+        }
+
+        .bird-flapping {
+            animation: flapWings 0.25s ease-in-out infinite alternate;
+        }
+
+        @keyframes flapWings {
+            0% { transform: translateY(0) scaleY(1); }
+            100% { transform: translateY(-4px) scaleY(0.85); }
+        }
+
+        @keyframes birdCrossRight1 {
+            0%   { transform: translateX(0); }
+            100% { transform: translateX(-1400px); }
+        }
+
+        @keyframes birdCrossRight2 {
+            0%   { transform: translate(0, 0); }
+            100% { transform: translate(-1400px, -5px); }
+        }
+
+        .animated-kite {
+            top: 54%;
+            left: 36%;
+            width: 50px;
+            animation: kiteFly 4s infinite ease-in-out;
+        }
+        @keyframes kiteFly {
+            0%, 100% { transform: translate(0, 0) rotate(-4deg); }
+            50% { transform: translate(8px, -10px) rotate(5deg); }
+        }
+
+        .animated-cat {
+            top: 42%;
+            left: 12%;
+            width: 45px;
+            animation: catMove 6s infinite ease-in-out;
+        }
+        @keyframes catMove {
+            0%, 100% { transform: translateX(0) rotate(0deg); }
+            50% { transform: translateX(18px) rotate(2deg); }
+        }
+
+        /* --- الأماكن والمواقع التفاعلية فوق الخريطة --- */
+        .map-zone {
+            position: absolute;
+            border-radius: 15px;
+            cursor: pointer;
+            background-color: transparent;
+            border: none;
+            transition: all 0.3s ease;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 8;
+        }
+
+        .zone-icon {
+            width: 72px;
+            height: 72px;
+            object-fit: contain;
+            opacity: 0;
+            transform: scale(0.4);
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            filter: drop-shadow(0 4px 8px rgba(0,0,0,0.35));
+        }
+
+        .map-zone:hover {
+            background-color: rgba(255, 255, 255, 0.35);
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.95), inset 0 0 10px rgba(255, 255, 255, 0.6);
+            transform: scale(1.02);
+        }
+
+        .map-zone:hover .zone-icon {
+            opacity: 1;
+            transform: scale(1.15);
+        }
+
+        /* إحداثيات ومساحات المباني */
+        .zone-house { top: 26%; left: 6%; width: 12%; height: 18%; }
+        .zone-fire { top: 15%; left: 24%; width: 16%; height: 17%; }
+        .zone-airport { top: 15%; left: 54%; width: 18%; height: 15%; }
+        .zone-shop { top: 23%; left: 81%; width: 13%; height: 14%; }
+        .zone-school { top: 52%; left: 79%; width: 15%; height: 20%; }
+        .zone-hospital { top: 52%; left: 5%; width: 15%; height: 20%; }
+        .zone-greenhouse { top: 67%; left: 29%; width: 13%; height: 16%; }
+        .zone-repair { top: 70%; left: 55%; width: 14%; height: 16%; }
+
+        /* --- مرشدة الموقع: دائرة أسفل يسار الخريطة، وفقاعة كلامها فوقها --- */
+        /* غيّري المكان والحجم من left و bottom و width (نسب من الخريطة) */
+        .guide { position: absolute; left: 1.2%; bottom: 1%; width: 13%; aspect-ratio: 1; z-index: 9; pointer-events: none;
+                 border-radius: 50%; background: #fff7e0; border: 3px solid #fff; box-shadow: 0 4px 12px rgba(0,0,0,.3); overflow: hidden; }
+        .guide img { width: 100%; height: 100%; object-fit: cover; }
+        .bubble { position: absolute; left: 10%; bottom: 14%; width: 27%; aspect-ratio: 1040 / 790; z-index: 10; pointer-events: none;
+                  background: url('img/ui-speech-bubble.png') center / 100% 100% no-repeat;
+                  display: flex; align-items: center; justify-content: center; padding: 3% 4% 9% 5%; box-sizing: border-box;
+                  opacity: 0; transform: scale(.8); transform-origin: 0 100%; transition: opacity .25s, transform .25s; }
+        .bubble.show { opacity: 1; transform: scale(1); }
+        .bubble span { font-size: clamp(.7rem, 1.25vw, 1.05rem); font-weight: 700; line-height: 1.5; color: #3b1f0e; text-align: center; }
+
+        /* --- النافذة المنبثقة العامة (مكبرة قليلاً) --- */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background-color: rgba(0, 0, 0, 0.25);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .modal-card {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            box-sizing: border-box;
+            transform: scale(0.8);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            padding: 40px;
+        }
+
+        .modal-overlay.active .modal-card {
+            transform: scale(1);
+        }
+
+        .cream-style {
+            width: 500px;
+            background-color: #fefae0;
+            border-radius: 28px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+        }
+
+        .cream-title {
+            font-size: 1.35rem;
+            font-weight: bold;
+            color: #b45309;
+            margin-bottom: 25px;
+            text-align: center;
+        }
+
+        @keyframes floatEnvelope {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+
+        .envelopes-grid {
+            display: flex;
+            justify-content: center;
+            gap: 18px;
+            flex-wrap: wrap;
+        }
+
+        .envelope-card {
+            position: relative;
+            width: 98px;
+            height: 80px;
+            background-image: url('n icon.png');
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            animation: floatEnvelope 2.5s infinite ease-in-out;
+            transition: transform 0.2s;
+        }
+
+        .envelope-card:hover {
+            transform: scale(1.12);
+        }
+
+        .envelope-number {
+            font-size: 1.25rem;
+            font-weight: bold;
+            color: #1e3a8a;
+            background-color: rgba(255, 255, 255, 0.9);
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.15);
+            margin-top: 5px;
+        }
+
+        .open-envelope-style {
+            width: 520px;
+            height: 500px;
+            background-image: url('goal icon.png');
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+            padding-top: 95px;
+            padding-left: 65px;
+            padding-right: 65px;
+            padding-bottom: 55px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+        }
+
+        .envelope-message-content {
+            text-align: center;
+            color: #1f2937;
+            font-size: 0.95rem;
+            font-weight: bold;
+            line-height: 1.45;
+            width: 290px;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+            padding: 0;
+            margin: 0 auto 12px auto;
+        }
+
+        .close-button {
+            background-color: #2563eb;
+            color: white;
+            border: none;
+            padding: 8px 26px;
+            font-family: 'Cairo', sans-serif;
+            font-weight: bold;
+            font-size: 1rem;
+            border-radius: 20px;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+            transition: transform 0.2s, background 0.2s;
+            margin-top: auto;
+        }
+
+        .close-button:hover {
+            transform: scale(1.05);
+            background-color: #1d4ed8;
+        }
+
+        .button-row {
+            display: flex;
+            gap: 10px;
+            margin-top: auto;
+        }
+
+        .button-row .close-button {
+            margin-top: 0;
+        }
+
+        /* رسالة بداية المهمة: مستطيل مرسوم بالتنسيق (يعمل في كل الأجهزة) */
+        .modal-card.mission-card {
+            width: min(560px, 90vw);
+            background: #fff7e0;
+            border: 5px solid #b45309;
+            border-radius: 32px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.3);
+            padding: 20px;
+            gap: 14px;
+        }
+        .mission-top { display: flex; align-items: center; justify-content: center; gap: 18px; }
+        .letter-avatar {
+            width: clamp(80px, 16vw, 120px); height: clamp(80px, 16vw, 120px);
+            border-radius: 50%; background: #fff; border: 4px solid #b45309;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 3rem; overflow: hidden;
+        }
+        .letter-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .mission-arrow { font-size: 2rem; color: #b45309; }
+        .mission-place { width: clamp(70px, 14vw, 100px); height: clamp(70px, 14vw, 100px); object-fit: contain; }
+        .mission-buttons { display: flex; gap: 14px; }
+        .mission-buttons button { width: 64px; height: 64px; border-radius: 50%; border: 3px solid #fff; font-size: 1.8rem; cursor: pointer;
+                                  color: #fff; box-shadow: 0 4px 10px rgba(0,0,0,.25); font-family: inherit; }
+        #replayButton { background: #2563eb; }
+        #startJourneyButton { background: #22c55e; }
+    </style>
+</head>
+<body>
+
+    <!-- الشريط العلوي: أزرار دائرية (رسائل - صوت - خروج) -->
+    <div class="top-dashboard">
+        <div class="top-group">
+            <button class="round-button" id="mailBoxButton" aria-label="المغامرات">
+                <img src="masseg.png" alt="البريد" class="mail-icon-image">
+                <span class="mail-badge" id="mailBadge">3</span>
+            </button>
+
+            <button class="round-button" id="soundToggleButton" aria-label="الصوت">
+                <img id="soundIconImage" src="suond-on.png" alt="أيقونة الصوت" class="button-icon">
+            </button>
+        </div>
+
+        <a href="index.html" class="round-button" aria-label="خروج">
+            <img src="door icon.png" alt="خروج" class="button-icon">
+        </a>
+    </div>
+
+    <!-- حاوية الخريطة والمواقع التفاعلية مع العناصر الحية -->
+    <div class="map-container">
+        <img src="city.jpeg" alt="خريطة المدينة التعليمية" class="city-map-image">
+        
+        <!-- العناصر المتحركة -->
+        <img src="sun icon.png" alt="الشمس" class="animated-element animated-sun">
+        <img src="cluod icon.png" alt="غيمة" class="animated-element animated-cloud-1">
+        <img src="cluod icon.png" alt="غيمة" class="animated-element animated-cloud-2">
+        
+        <!-- العصافير -->
+        <div class="animated-element animated-bird-container-1">
+            <div class="bird-flapping">
+                <img src="bired icon.png" alt="طائر" class="bird-image">
+            </div>
+        </div>
+        <div class="animated-element animated-bird-container-2">
+            <div class="bird-flapping">
+                <img src="bired icon.png" alt="طائر" class="bird-image">
+            </div>
+        </div>
+
+        <img src="fly icon.png" alt="طائرة ورقية" class="animated-element animated-kite">
+        <img src="cat icon.png" alt="قطة" class="animated-element animated-cat">
+
+        <!-- مناطق التفاعل المبنية فوق الخريطة -->
+        <div class="map-zone zone-house" data-zone="zone-house">
+            <img src="home icon.png" alt="المنزل" class="zone-icon">
+        </div>
+        <div class="map-zone zone-fire" data-zone="zone-fire">
+            <img src="fire icon.png" alt="الإطفاء" class="zone-icon">
+        </div>
+        <div class="map-zone zone-airport" data-zone="zone-airport">
+            <img src="travil icon.png" alt="المطار" class="zone-icon">
+        </div>
+        <div class="map-zone zone-shop" data-zone="zone-shop">
+            <img src="shop icon.png" alt="المتجر" class="zone-icon">
+        </div>
+        <div class="map-zone zone-school" data-zone="zone-school">
+            <img src="bag icon.png" alt="المدرسة" class="zone-icon">
+        </div>
+        <div class="map-zone zone-hospital" data-zone="zone-hospital">
+            <img src="hosptial icon.png" alt="المستشفى" class="zone-icon">
+        </div>
+        <div class="map-zone zone-greenhouse" data-zone="zone-greenhouse">
+            <img src="green icon.png" alt="المزرعة" class="zone-icon">
+        </div>
+        <div class="map-zone zone-repair" data-zone="zone-repair">
+            <img src="mic icon.png" alt="الورشة" class="zone-icon">
+        </div>
+
+        <!-- مرشدة الموقع وفقاعة كلامها -->
+        <div class="guide" id="guide"><img src="img/char-guide.png" alt="المرشدة"></div>
+        <div class="bubble" id="bubble"><span id="bubbleText"></span></div>
+    </div>
+
+    <!-- النافذة المنبثقة العامة -->
+    <div class="modal-overlay" id="generalModal">
+        <div class="modal-card cream-style" id="modalCard">
+            <!-- المحتوى يتغير ديناميكياً عبر الجافاسكريبت -->
+        </div>
+    </div>
+
+    <script>
+        /* ========== نظام الصوت ========== */
+        const MUSIC_NORMAL = 1.0;   // مستوى الموسيقى العادي
+        const MUSIC_DUCKED = 0.2;   // مستوى الموسيقى أثناء كلام الشخصية
+
+        let backgroundMusic = new Audio('natural.mp3');
+        backgroundMusic.loop = true;
+        backgroundMusic.volume = MUSIC_NORMAL;
+
+        let soundEnabled = true;    // زر الصوت يتحكم بالموسيقى الخلفية فقط
+        let voice = null;           // التسجيل الصوتي الحالي (إن وُجد)
+
+        function restoreMusic() {
+            backgroundMusic.volume = MUSIC_NORMAL;
+        }
+
+        function stopVoice() {
+            if (voice) {
+                voice.pause();
+                voice = null;
+            }
+            restoreMusic();
+        }
+
+        /* يشغل ملفاً صوتياً؛ إذا لم يوجد الملف بعد لا يحدث شيء ولا يتعطل الموقع */
+        function playVoice(file) {
+            stopVoice();
+            if (!file) return;
+            voice = new Audio(file);
+            backgroundMusic.volume = MUSIC_DUCKED;
+            voice.addEventListener('ended', restoreMusic);
+            voice.addEventListener('error', restoreMusic);
+            voice.play().catch(restoreMusic);
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const iconImage = document.getElementById('soundIconImage');
+
+            if (soundEnabled) {
+                iconImage.src = 'suond-on.png';     /* الصوت يعمل: سماعة بموجات */
+                backgroundMusic.play().catch(error => console.log("خطأ في تشغيل الصوت:", error));
+            } else {
+                iconImage.src = 'suond-off.png';    /* مكتوم: سماعة حمراء */
+                backgroundMusic.pause();
+            }
+        }
+
+        /* مكان صور الشخصيات: '' = نفس مجلد الصفحات، أو 'img/' لو نقلتِها لمجلد img */
+        const IMAGE_FOLDER = 'img/';
+
+        /* ========== الأماكن المقفلة (قريباً) ========== */
+        const lockedZones = ['zone-fire', 'zone-airport', 'zone-repair'];
+
+        /* ========== المهام (قصص) ========== */
+        /* كل مهمة: رسالة من شخصية + خطوات بالترتيب (كل خطوة = مكان + صفحة نشاطه) + نهاية.
+           avatar: اسم صورة الشخصية داخل مجلد img (إن لم توجد يظهر الإيموجي بدلها).
+           ملفات الصوت (voice) تُسجَّل لاحقاً بنفس هذه الأسماء. */
+        const adventures = [
+            {
+                id: 2,
+                
+                avatar: "char-doctor-tareq.png", emoji: "👨‍⚕️",
+                voice: "msg3_doctor.mp3",
+                steps: [
+                    { zone: "zone-hospital", name: "المستشفى", page: "hospital-exam.html" }
+                ],
+            },
+            {
+                id: 1,
+                avatar: "char-lina.png", emoji: "👧",
+                voice: "msg2_lina.mp3",
+                steps: [
+                    { zone: "zone-house", name: "المنزل", page: "house-study.html" },
+                    { zone: "zone-school", name: "المدرسة", page: "school-classroom.html" }
+                ],
+            },
+            {
+                id: 0,
+                avatar: "char-farmer-saleh.png", emoji: "👨‍🌾",
+                voice: "msg1_strawberry.mp3",
+                steps: [
+                    { zone: "zone-shop", name: "المتجر", page: "shop-garden.html" },
+                    { zone: "zone-greenhouse", name: "البيت المحمي", page: "greenhouse-strawberry.html" }
+                ],
+            }
+        ];
+
+        let currentAdventure = null;
+        let currentStepIndex = 0;
+
+        /* التقدم ينتقل في رابط الصفحة فقط (adventure و step) عند الذهاب لصفحة النشاط والعودة منها.
+           لا نحفظ شيئاً في المتصفح، فإذا حدّث الطفل الصفحة أو دخل من جديد يبدأ من الصفر. */
+        function restoreState() {
+            const params = new URLSearchParams(location.search);
+            if (!params.has('adventure')) return;
+            currentAdventure = adventures.find(adventure => adventure.id === parseInt(params.get('adventure'))) || null;
+            currentStepIndex = parseInt(params.get('step') || '0');
+            try { history.replaceState(null, '', location.pathname); } catch (error) {}   /* ننظف الرابط حتى لا يتكرر عند التحديث */
+            /* الرسالة بعد انتهاء المهمة تظهر داخل صفحة النشاط نفسها؛ هنا فقط نُنهي المهمة إن كانت آخر خطوة */
+            if (params.get('done') === '1' && currentAdventure && currentStepIndex >= currentAdventure.steps.length) {
+                finishAdventure();
+            }
+        }
+
+        /* صورة الشخصية: إن لم يوجد الملف في مجلد img يبقى الإيموجي */
+        /* صور الشخصيات: يجرب الاسم نفسه بصيغ png ثم webp ثم jpg ثم jpeg */
+        const IMAGE_EXTENSIONS = ['png', 'webp', 'jpg', 'jpeg'];
+        function tryNextImageFormat(image) {
+            const nextIndex = (+image.dataset.formatIndex || 0) + 1;
+            if (nextIndex >= IMAGE_EXTENSIONS.length) { image.remove(); return; }
+            image.dataset.formatIndex = nextIndex;
+            image.src = IMAGE_FOLDER + image.dataset.base + '.' + IMAGE_EXTENSIONS[nextIndex];
+        }
+        function avatarHTML(file, emoji) {
+            const base = file.replace(/\.[A-Za-z]+$/, '');
+            return `<div class="letter-avatar">${emoji}<img data-base="${base}" data-i="0" src="${IMAGE_FOLDER}${base}.png" alt="" onload="this.parentNode.firstChild.textContent=''" onerror="tryNextImageFormat(this)"></div>`;
+        }
+
+        function initApp() {
+            const badge = document.getElementById('mailBadge');
+            if (badge) {
+                badge.innerText = adventures.length;
+            }
+
+            backgroundMusic.play().catch(error => {
+                console.log("متصفح الويب تطلب تفاعلاً لتشغيل الصوت التلقائي:", error);
+            });
+
+            const mailBoxButton = document.getElementById('mailBoxButton');
+            if (mailBoxButton) {
+                mailBoxButton.addEventListener('click', openMailMenu);
+            }
+
+            const soundToggleButton = document.getElementById('soundToggleButton');
+            if (soundToggleButton) {
+                soundToggleButton.addEventListener('click', toggleSound);
+            }
+
+            document.querySelectorAll('.map-zone').forEach(zone => {
+                zone.addEventListener('click', function() {
+                    let zoneId = this.getAttribute('data-zone');
+                    handleZoneClick(zoneId);
+                });
+            });
+
+            restoreState();
+
+            const generalModal = document.getElementById('generalModal');
+            if (generalModal) {
+                generalModal.addEventListener('click', closeModal);
+            }
+
+            const modalCard = document.getElementById('modalCard');
+            if (modalCard) {
+                modalCard.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                });
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
+
+        /* ---------- كلام المرشدة: فقاعة بنص قصير وصوت، تطفو المرشدة قليلاً ثم تقف ---------- */
+        let guideTimer = null;
+        function guideSay(text, voiceFile) {
+            clearTimeout(guideTimer);
+            const bubble = document.getElementById('bubble');
+            document.getElementById('bubbleText').textContent = text;
+            bubble.classList.add('show');
+            /* طفو بسيط لثانيتين (GSAP): ترتفع وتنزل ثم تقف في مكانها */
+            gsap.fromTo('#guide', { y: 0 }, { y: -8, duration: 0.5, yoyo: true, repeat: 3, ease: 'sine.inOut', overwrite: true });
+            playVoice(voiceFile);
+            /* تختفي الفقاعة بعد انتهاء الصوت بثانيتين ونصف */
+            const hide = () => { guideTimer = setTimeout(() => bubble.classList.remove('show'), 2500); };
+            if (voice) {
+                voice.addEventListener('ended', hide);
+                voice.addEventListener('error', hide);
+            } else {
+                hide();
+            }
+        }
+
+        /* ---------- رسالة بداية المهمة: الشخصية + صورة المكان + الأدوات (بدون كتابة) ---------- */
+        function showLetter(adventure, isStart) {
+            const step = adventure.steps[currentStepIndex];
+            const placeIcon = document.querySelector('.' + step.zone + ' .zone-icon').getAttribute('src');
+            const card = document.getElementById('modalCard');
+            card.className = 'modal-card mission-card';
+            card.innerHTML = `
+                <div class="mission-top">
+                    ${avatarHTML(adventure.avatar, adventure.emoji)}
+                    <div class="mission-arrow">◀</div>
+                    <img class="mission-place" src="${placeIcon}" alt="">
+                </div>
+                <div class="mission-buttons">
+                    <button id="replayButton" aria-label="إعادة الصوت">🔊</button>
+                    <button id="startJourneyButton" aria-label="ابدأ">✓</button>
+                </div>
+            `;
+            document.getElementById('replayButton').addEventListener('click', () => playVoice(adventure.voice));
+            document.getElementById('startJourneyButton').addEventListener('click', closeModal);
+            document.getElementById('generalModal').classList.add('active');
+            playVoice(adventure.voice);
+        }
+
+        function openMailMenu() {
+            const badge = document.getElementById('mailBadge');
+            if (badge) {
+                badge.style.display = 'none';
+            }
+
+            const card = document.getElementById('modalCard');
+            card.className = 'modal-card cream-style';
+
+            let htmlContent = `
+                <div class="cream-title">اختر ظرفاً وابدأ المغامرة:</div>
+                <div class="envelopes-grid">
+            `;
+
+            adventures.forEach((adventure, index) => {
+                htmlContent += `
+                    <div class="envelope-card" data-adventure-index="${index}" style="animation-delay: ${index * 0.3}s;">
+                        <span class="envelope-number">${index + 1}</span>
+                    </div>
+                `;
+            });
+            htmlContent += '</div>';
+
+            card.innerHTML = htmlContent;
+
+            document.querySelectorAll('.envelope-card').forEach(envelopeCard => {
+                envelopeCard.addEventListener('click', function() {
+                    let index = parseInt(this.getAttribute('data-adventure-index'));
+                    selectAdventure(index);
+                });
+            });
+
+            document.getElementById('generalModal').classList.add('active');
+        }
+
+        function selectAdventure(index) {
+            /* نفس المهمة الجارية: نعيد الرسالة فقط دون تصفير التقدم.
+               مهمة أخرى: تبدأ من جديد. */
+            if (currentAdventure && currentAdventure.id === adventures[index].id) {
+                showLetter(currentAdventure, false);
+                return;
+            }
+            currentAdventure = adventures[index];
+            currentStepIndex = 0;
+            showLetter(currentAdventure, true);
+        }
+
+        function handleZoneClick(zoneId) {
+            /* مكان مقفل */
+            if (lockedZones.includes(zoneId)) {
+                guideSay("هذا المكان سيُفتح قريباً!", "soon.mp3");
+                return;
+            }
+
+            /* لم يختر مهمة بعد */
+            if (!currentAdventure) {
+                guideSay("افتح صندوق البريد في الأعلى واختر ظرفاً لتبدأ المغامرة!", "no_mission.mp3");
+                return;
+            }
+
+            const step = currentAdventure.steps[currentStepIndex];
+
+            if (zoneId === step.zone) {
+                /* المكان الصحيح: ندخل مباشرة إلى نشاط هذا المكان */
+                window.location.href = step.page + '?adventure=' + currentAdventure.id + '&step=' + currentStepIndex;
+            } else {
+                guideSay("ليس هذا هو المكان المطلوب، حاول مرة أخرى!", "wrong_place.mp3");
+            }
+        }
+
+        function finishAdventure() {
+            currentAdventure = null;
+            currentStepIndex = 0;
+            const badge = document.getElementById('mailBadge');
+            if (badge) {
+                badge.innerText = adventures.length;
+                badge.style.display = 'block';
+            }
+            closeModal();
+        }
+
+        function closeModal() {
+            stopVoice();
+            document.getElementById('generalModal').classList.remove('active');
+        }
+    </script>
+
+</body>
+</html>

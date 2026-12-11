@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>المدرسة - الفصل</title>
+<!-- مكتبة GSAP للحركات (gsap.com): ملف gsap.min.js بجانب الصفحات -->
+<script src="gsap.min.js"></script>
+<style>
+/* ===== التنسيق المشترك ===== */
+/* ===== الخط: ملفا Cairo في مجلد fonts بجانب الصفحات (لا يحتاج إنترنت) ===== */
+@font-face { font-family: 'Cairo'; src: url('fonts/Cairo-Regular.ttf'); font-weight: 400; }
+@font-face { font-family: 'Cairo'; src: url('fonts/Cairo-Bold.ttf'); font-weight: 700; }
+
+/* ===== التنسيق المشترك لصفحات المهام ===== */
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; }
+body { font-family: 'Cairo', sans-serif; direction: rtl; user-select: none; background: #fdf1d6; }
+
+.scene { position: fixed; inset: 0; overflow: hidden; }
+.scene-background { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* الأيقونة/الصورة: ارتفاعها 1em فيتحكم font-size بحجمها */
+.icon { display: block; line-height: 1; }
+.icon img { height: 1em; width: auto; max-width: none; display: block; }
+
+.item { cursor: pointer; filter: drop-shadow(0 4px 4px rgba(0,0,0,.25)); transition: transform .2s, opacity .3s; }
+.item:active { transform: scale(1.12); }
+.item.gone { transform: scale(0); opacity: 0; pointer-events: none; }
+
+/* الشريط الأيمن */
+.bar { position: fixed; top: 0; bottom: 0; right: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+       gap: 14px; padding: 70px 8px 14px; background: #fff; border-left: 5px solid #f59e0b; z-index: 20; }
+.tool { width: var(--slot); height: var(--slot); border-radius: 20px; border: 3px solid #fcd34d; background: #fff; pointer-events: none;
+        display: flex; align-items: center; justify-content: center; font-size: calc(var(--slot) * .6); }
+.tool .icon img { height: auto; max-width: calc(var(--slot) * .74); max-height: calc(var(--slot) * .74); }
+/* القادمة باهتة، الحالية بإطار برتقالي، المنتهية خضراء بعلامة صح */
+.tool.pending { border: 3px dashed #cbd5e1; background: #f8fafc; }
+.tool.pending .icon { filter: grayscale(1) opacity(.4); }
+.tool.current { border: 3px solid #f59e0b; background: #fff; }
+.tool.done { border: 3px solid #22c55e; background: #dcfce7; position: relative; }
+.tool.done::after { content: "✔"; position: absolute; top: -13px; left: 50%; transform: translateX(-50%); width: 24px; height: 24px; border-radius: 50%;
+                    background: #22c55e; color: #fff; font-size: .95rem; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.arrow { width: 0; height: 0; border-left: 11px solid transparent; border-right: 11px solid transparent; border-top: 15px solid #cbd5e1; margin: -8px 0; }
+.arrow.on { border-top-color: #22c55e; }
+
+/* الغرض الطائر (حركته من GSAP) */
+.flyitem { position: fixed; z-index: 80; pointer-events: none; margin: 0; line-height: 1; }
+
+/* زر الخروج: صورة الباب نفسها المستعملة في الخريطة */
+.back { position: fixed; top: 10px; right: 10px; width: 68px; height: 68px; padding: 12px; border-radius: 50%; background: rgba(255,255,255,.95);
+        border: 3px solid #fff; box-shadow: 0 4px 12px rgba(0,0,0,.2); z-index: 30; display: flex; align-items: center; justify-content: center; }
+.back img { width: 100%; height: 100%; object-fit: contain; }
+
+/* بطاقة النهاية: دائرة كبيرة فيها صورة الشخصية (تتكلم بصوتها)، وتحتها أيقونة العودة للخريطة */
+.endcard { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 4vmin; z-index: 100; }
+.endcard.show { display: flex; }
+.endcard .avatar { width: min(46vmin, 340px); height: min(46vmin, 340px); border-radius: 50%; background: #fff7e0; border: 6px solid #fff;
+                   box-shadow: 0 8px 24px rgba(0,0,0,.35); overflow: hidden; cursor: pointer; }
+.endcard .avatar img { width: 100%; height: 100%; object-fit: cover; }
+.endcard .exit { width: 68px; height: 68px; padding: 12px; border-radius: 50%; background: rgba(255,255,255,.95); border: 3px solid #fff; box-shadow: 0 4px 12px rgba(0,0,0,.2);
+                 display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity .6s; }
+.endcard .exit.show { opacity: 1; pointer-events: auto; }
+.endcard .exit img { width: 100%; height: 100%; object-fit: contain; }
+
+</style>
+<style>
+  /* لون الشريط الذي قد يظهر فوق الصورة وتحتها: لون حافتها العليا والسفلى */
+  html, body, #scene { background: linear-gradient(#cdeafb 50%, #f2d1b0 50%); }
+  /* الفصل: حصة رسم. الأغراض الثلاثة على الطاولة؛ الدفتر يفتح بصفحة فاضية ثم رسم بخطوط ثم ملوّن.
+     الإحداثيات بالبكسل على صورة مرجعية 1672×941 (bg-classroom). */
+  #scene { background: #d9f0fb; }
+  #stage { position: absolute; --unit: 10px; }
+  .obj { position: absolute; transform: translateX(-50%); font-size: calc(var(--unit) * var(--height) / 16.72); cursor: pointer;
+         transition: transform .25s, opacity .35s; filter: drop-shadow(0 4px 3px rgba(0,0,0,.28)); }
+  .obj.gone { transform: translateX(-50%) scale(0); opacity: 0; pointer-events: none; }
+  .draw { position: absolute; transform: translateX(-50%); font-size: calc(var(--unit) * 340 / 16.72); opacity: 0; pointer-events: none;
+          transition: opacity .7s; filter: drop-shadow(0 6px 4px rgba(0,0,0,.25)); }
+  .draw.on { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="scene" id="scene"><div id="stage"></div></div>
+<a class="back" href="#" onclick="goMap(false);return false" aria-label="خروج"><img src="door icon.png" alt="خروج"></a>
+<div class="bar" id="bar"></div>
+<div class="endcard" id="endcard"></div>
+
+<script>
+/* ===== الدوال المشتركة لصفحات المهام (المتجر، المشتل، غرفة المذاكرة، الفصل، المستشفى) =====
+   الحركات كلها تعمل بمكتبة GSAP (موجودة في أعلى كل صفحة):
+     gsap.to(عنصر, { خصائص الحركة النهائية, duration: المدة بالثواني, ease: شكل الحركة })      */
+
+/* مجلد صور المهام بجانب الصفحات (إن أردتِها بنفس مجلد الصفحات اكتبي '' بدل 'img/') */
+const IMAGE_FOLDER = 'img/';
+
+/* ---------- الصور ---------- */
+
+/* يحمّل صورة بالاسم؛ إن لم توجد بصيغة png يجرب webp ثم jpg ثم jpeg */
+function loadImage(file, onLoad) {
+  const base = file.replace(/\.[A-Za-z]+$/, '');
+  const urls = ['png', 'webp', 'jpg', 'jpeg'].map(extension => IMAGE_FOLDER + base + '.' + extension);
+  const tryNext = () => {
+    const url = urls.shift();
+    if (!url) return;
+    const image = new Image();
+    image.alt = '';
+    image.onload = () => onLoad(image);
+    image.onerror = tryNext;
+    image.src = url;
+  };
+  tryNext();
+}
+
+/* makeIcon('item-shovel.png') ← عنصر فيه صورة الغرض (يظهر عند تحميل الصورة) */
+function makeIcon(file) {
+  const box = document.createElement('span');
+  box.className = 'icon';
+  loadImage(file, image => box.appendChild(image));
+  return box;
+}
+
+/* خلفية المشهد: توضع داخل العنصر hostId، و onLoad تستلم الصورة بعد تحميلها */
+function addBackground(hostId, file, onLoad) {
+  loadImage(file, image => {
+    image.className = 'scene-background';
+    document.getElementById(hostId).prepend(image);
+    if (onLoad) onLoad(image);
+  });
+}
+
+/* ---------- أدوات صغيرة ---------- */
+
+function shuffle(list) {
+  for (let index = list.length - 1; index > 0; index--) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [list[index], list[randomIndex]] = [list[randomIndex], list[index]];
+  }
+  return list;
+}
+
+function playSoundEffect(file) { try { new Audio(file).play().catch(() => {}); } catch (error) {} }
+
+/* صوت واحد يُقال عند فتح أي مهمة؛ إن منع المتصفح التشغيل التلقائي يُشغَّل عند أول لمسة */
+function playStart() {
+  const sound = new Audio('activity_start.mp3');
+  sound.play().catch(() => addEventListener('pointerdown', () => sound.play().catch(() => {}), { once: true }));
+}
+playStart();
+
+/* ---------- الحركات (GSAP) ---------- */
+
+/* الاختيار الخاطئ: اهتزاز يمين ويسار بلا أي تلميح
+   keyframes: قائمة مواضع يمر بها العنصر بالتتابع (x = إزاحة أفقية بالبكسل، rotation = ميلان بالدرجات) */
+function shake(element) {
+  gsap.to(element, {
+    keyframes: { x: [-10, 10, -7, 7, 0], rotation: [-3, 3, 0, 0, 0], easeEach: 'none' },
+    duration: 0.45,
+    overwrite: true,
+    clearProps: 'transform'       /* يرجّع العنصر لوضعه الطبيعي بعد الانتهاء */
+  });
+}
+
+/* نبضة تكبير صغيرة (تُستعمل عند دخول الغرض في الحقيبة) */
+function bump(element) {
+  gsap.to(element, { scale: 1.14, duration: 0.2, yoyo: true, repeat: 1, ease: 'power1.out', clearProps: 'transform' });
+}
+
+/* نسخة من الغرض فوق مكانه الأصلي (ثابتة بالشاشة) لتطير دون أن تتأثر بتخطيط الصفحة */
+function makeFlyer(sourceElement) {
+  const from = sourceElement.getBoundingClientRect();
+  const fly = document.createElement('div');
+  fly.className = 'flyitem';
+  Object.assign(fly.style, { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px' });
+  const inner = sourceElement.cloneNode(true);
+  inner.style.fontSize = getComputedStyle(sourceElement).fontSize;   /* نفس الحجم */
+  fly.appendChild(inner);
+  document.body.appendChild(fly);
+  return { fly, inner, from };
+}
+
+/* المسافة (x, y) من منتصف مستطيل إلى منتصف مستطيل آخر */
+function shiftBetween(fromRect, toRect) {
+  return { x: (toRect.left + toRect.width / 2) - (fromRect.left + fromRect.width / 2),
+           y: (toRect.top + toRect.height / 2) - (fromRect.top + fromRect.height / 2) };
+}
+
+/* شريط المهام الأيمن: حقيبة/صندوق في أعلاه ثم الخطوات بالترتيب وبينها أسهم.
+   steps: [{ file: 'اسم-الصورة.png' }] — الحالية بإطار برتقالي، القادمة رمادية، والمنتهية بعلامة صح. الشريط للعرض فقط. */
+const orderBarState = { boxes: [], arrows: [] };
+function makeOrderBar(steps) {
+  const bar = document.getElementById('bar');
+  bar.innerHTML = '';
+  orderBarState.boxes = []; orderBarState.arrows = [];
+  steps.forEach((oneStep, index) => {
+    if (index > 0) { const arrow = document.createElement('div'); arrow.className = 'arrow'; bar.appendChild(arrow); orderBarState.arrows.push(arrow); }
+    const box = document.createElement('div');
+    box.appendChild(makeIcon(oneStep.file));
+    bar.appendChild(box);
+    orderBarState.boxes.push(box);
+  });
+  setOrder(0);
+}
+/* setOrder(doneCount) = انتهت doneCount خطوات */
+function setOrder(doneCount) {
+  orderBarState.boxes.forEach((box, index) => { box.className = 'tool ' + (index < doneCount ? 'done' : index === doneCount ? 'current' : 'pending'); });
+  orderBarState.arrows.forEach((arrow, index) => arrow.classList.toggle('on', index < doneCount));
+}
+
+/* الغرض يطير من مكانه إلى خطوته في الشريط (أو إلى viaElement مثل الحقيبة ويدخل فيها) */
+function collectTo(index, sourceElement, done, viaElement) {
+  const slot = document.querySelectorAll('#bar .tool')[index];
+  if (!slot) return;
+  const { fly, from } = makeFlyer(sourceElement);
+  const to = (viaElement || slot.querySelector('.icon') || slot).getBoundingClientRect();
+  const scale = viaElement ? 0.28 : Math.max(0.2, Math.min(to.height / from.height, 1.8));
+  gsap.to(fly, {
+    ...shiftBetween(from, to),         /* x و y: إلى الهدف */
+    scale: scale,                      /* يصغر ليناسب الهدف */
+    opacity: viaElement ? 0.15 : 1,         /* يتلاشى عند دخوله الحقيبة */
+    duration: 0.85,
+    ease: 'power2.inOut',
+    onComplete: () => {
+      fly.remove();
+      if (viaElement) bump(viaElement);
+      if (done) done();
+    }
+  });
+}
+
+/* الغرض يطير ويصغر ثم يحط على الهدف ويبقى (done تستلم ارتفاعه النهائي بالبكسل) */
+function flyOnto(sourceElement, targetElement, scale, done) {
+  const { fly, from } = makeFlyer(sourceElement);
+  gsap.to(fly, {
+    ...shiftBetween(from, targetElement.getBoundingClientRect()),
+    scale: scale,
+    duration: 0.85,
+    ease: 'power2.inOut',
+    onComplete: () => { fly.remove(); if (done) done(from.height * scale); }
+  });
+}
+
+/* أداة تعمل ثم ترجع: تطير للهدف، تتمايل (مسح/تعقيم)، ثم تعود لمكانها الأصلي */
+function flyAct(sourceElement, targetElement, scale, done) {
+  const { fly, inner, from } = makeFlyer(sourceElement);
+  const go = shiftBetween(from, targetElement.getBoundingClientRect());
+  gsap.set(inner, { transformOrigin: '50% 90%' });          /* تتمايل من أسفلها */
+  const flightTimeline = gsap.timeline({ onComplete: () => { fly.remove(); if (done) done(); } });
+  flightTimeline.to(fly, { ...go, scale: scale, duration: 0.85, ease: 'power2.inOut' })                       /* 1) تطير */
+    .to(inner, { keyframes: { rotation: [-22, 22, -14, 0], easeEach: 'sine.inOut' }, duration: 0.9 })  /* 2) تتمايل */
+    .to(fly, { x: 0, y: 0, scale: 1, duration: 0.85, ease: 'power2.inOut' }, '+=0.02');          /* 3) ترجع */
+}
+
+/* ---------- نهاية المهمة ---------- */
+
+/* عند الانتهاء: تصفيق فوراً، وبعد 4.5 ثانية (ليرى الطفل النتيجة) تظهر رسالة الشخصية بصوتها على ورقة الرسائل.
+   message = { avatar: صورة الشخصية، text: نص الرسالة، voice: ملف صوتها، buttonText: 'التالي' (تبقى خطوة) أو 'حسناً' (انتهت المهمة) }
+   زر message.buttonText يرجع للخريطة ويقدّم المهمة خطوة. */
+function finish(message) {
+  playSoundEffect('sfx-applause.mp3');
+  setTimeout(() => {
+    const card = document.getElementById('endcard');
+    card.innerHTML = '<div class="avatar"></div><a class="exit" href="#"><img src="door icon.png" alt="العودة للخريطة"></a>';
+    loadImage(message.avatar, image => card.querySelector('.avatar').appendChild(image));
+    const voice = new Audio(message.voice);
+    const exitButton = card.querySelector('.exit');
+    const showExit = () => exitButton.classList.add('show');      /* أيقونة العودة تظهر بعد انتهاء الصوت */
+    const speak = () => { voice.currentTime = 0; voice.play().catch(showExit); };   /* إن تعذّر الصوت تظهر الأيقونة فوراً */
+    voice.onended = showExit;
+    setTimeout(showExit, 12000);                                  /* احتياط: تظهر دائماً بعد 12 ثانية */
+    card.querySelector('.avatar').onclick = speak;                /* الضغط على الدائرة يعيد الصوت */
+    exitButton.onclick = () => { goMap(true); return false; };
+    card.classList.add('show');
+    gsap.from(card.querySelector('.avatar'), { scale: 0.8, duration: 0.3, ease: 'back.out(2)' });   /* تظهر بقفزة */
+    speak();
+  }, 4500);
+}
+
+/* العودة للخريطة؛ done=true يعني أن الطفل أنهى المهمة فتتقدم خطوة.
+   التقدم يُنقل في رابط الصفحة (adventure و step). */
+function goMap(done) {
+  const params = new URLSearchParams(location.search);
+  let adventure = params.get('adventure'), step = parseInt(params.get('step') || '0');
+  if (adventure === null) { window.location.href = 'map.html'; return; }
+  window.location.href = 'map.html?adventure=' + adventure + '&step=' + (done ? step + 1 : step) + (done ? '&done=1' : '');
+}
+
+/* ---------- تخطيط الصفحة ---------- */
+
+/* المسرح (صورة الخلفية) يملأ ارتفاع الشاشة، والمساحة الباقية على اليمين للشريط.
+   ratio = عرض الصورة ÷ ارتفاعها. وحدة --unit = 1% من عرض المسرح. */
+function setupSideLayout(stage, bar, ratio) {
+  const info = { ratio };
+  function layout() {
+    const screenWidth = innerWidth, screenHeight = innerHeight;
+    const slot = Math.max(60, Math.min(104, (screenHeight - 200) / 3.3));
+    const barWidth = Math.round(slot + 30);                    /* عرض الشريط: بقدر الخانة فقط */
+    /* الصورة تملأ المساحة بدون تغبيش: نكبّرها حتى تغطي المساحة، ويُقص من أطرافها قليلاً (لا يزيد التكبير عن 7%).
+       إن كانت الشاشة بعيدة عن نسبة الصورة (مثل التابلت المربع) يبقى شريط خلفها فقط */
+    const areaWidth = screenWidth - barWidth;
+    const fitWidth = Math.min(areaWidth, screenHeight * info.ratio), coverWidth = Math.max(areaWidth, screenHeight * info.ratio);
+    const stageWidth = Math.min(coverWidth, fitWidth * 1.07), stageHeight = stageWidth / info.ratio;
+    const left = (areaWidth - stageWidth) / 2, top = (screenHeight - stageHeight) / 2;
+    Object.assign(stage.style, { left: left + 'px', top: top + 'px', width: stageWidth + 'px', height: stageHeight + 'px' });
+    stage.style.setProperty('--unit', (stageWidth / 100) + 'px');
+    Object.assign(bar.style, { left: 'auto', right: '0', width: barWidth + 'px' });
+    bar.style.setProperty('--slot', slot + 'px');
+  }
+  layout();
+  addEventListener('resize', layout);
+  /* عند تحميل الخلفية نأخذ نسبتها الحقيقية فيملأ المسرح الشاشة بدون تمدد */
+  info.setRatio = newRatio => { if (newRatio > 0.6 && newRatio < 3) { info.ratio = newRatio; layout(); } };
+  return info;
+}
+
+</script>
+<script>
+  const stage = document.getElementById('stage');
+  const stageLayout = setupSideLayout(stage, document.getElementById('bar'), 1586 / 892);
+  addBackground('stage', 'bg-classroom.png', image => stageLayout.setRatio(image.naturalWidth / image.naturalHeight));
+  const refWidth = 1672, refHeight = 941;
+
+  /* الدفتر المفتوح: ثلاث صور لنفس الصفحة تتبدل فوق بعضها (فاضية ← خطوط ← ملوّنة) */
+  const layers = ['drawing-blank.png', 'drawing-outline.png', 'drawing-colored.png'].map(file => {
+    const box = document.createElement('div');
+    box.className = 'draw';
+    box.style.left = (836 / refWidth * 100) + '%';
+    box.style.top = ((715 - 340) / refHeight * 100) + '%';
+    box.appendChild(makeIcon(file));
+    stage.appendChild(box);
+    return box;
+  });
+  function showLayer(layerIndex) { layers.forEach((box, index) => box.classList.toggle('on', index === layerIndex)); }
+
+  /* الأغراض على الطاولة: centerX = المنتصف، bottom = الأسفل، height = الارتفاع (بالبكسل على 1672×941) */
+  const things = [
+    { file: 'item-sketchbook.png',  centerX: 836,  bottom: 715, height: 260 },   /* الوسط */
+    { file: 'item-pencil-case.png', centerX: 1260, bottom: 715, height: 175 },   /* يمين */
+    { file: 'item-colors-box.png',  centerX: 410,  bottom: 715, height: 215 }    /* يسار */
+  ];
+  makeOrderBar(things);
+  let step = 0;
+  things.forEach((thing, index) => {
+    const box = document.createElement('div');
+    box.className = 'obj';
+    box.style.setProperty('--height', thing.height);
+    box.style.left = (thing.centerX / refWidth * 100) + '%';
+    box.style.top = ((thing.bottom - thing.height) / refHeight * 100) + '%';
+    box.appendChild(makeIcon(thing.file));
+    stage.appendChild(box);
+    box.addEventListener('click', () => {
+      if (index !== step) { shake(box.firstChild); return; }     /* ليس دوره: اهتزاز فقط */
+      step++;
+      box.classList.add('gone');
+      setOrder(step);
+      showLayer(index);
+      if (step === things.length) finish({ avatar: 'char-lina.png', voice: 'msg2_end.mp3' });
+    });
+  });
+</script>
+</body>
+</html>
