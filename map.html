@@ -703,6 +703,11 @@
 
             restoreState();
 
+            /* ترحيب المرشدة: مرة واحدة بعد 10 ثوانٍ من فتح الخريطة، فقط إن لم تكن بدأت مهمة (لا عند العودة من مهمة) */
+            if (currentAdventure === null) {
+                setTimeout(() => { if (currentAdventure === null) welcomeChild(); }, 10000);
+            }
+
             const generalModal = document.getElementById('generalModal');
             if (generalModal) {
                 generalModal.addEventListener('click', closeModal);
@@ -740,6 +745,12 @@
             } else {
                 hide();
             }
+        }
+
+        /* الترحيب: فقاعة ونص وصوت. إن منع المتصفح الصوت يُشغَّل عند أول لمسة */
+        function welcomeChild() {
+            guideSay("مرحباً بك يا صديقي.. هل أنت مستعد لخوض تجربة في مدينتي؟", "Welcome.mp3");
+            if (voice) voice.play().catch(() => addEventListener('pointerdown', () => playVoice('Welcome.mp3'), { once: true }));
         }
 
         /* ---------- رسالة بداية المهمة: الشخصية + صورة المكان + الأدوات (بدون كتابة) ---------- */
