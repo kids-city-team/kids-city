@@ -749,8 +749,13 @@
 
         /* الترحيب: فقاعة ونص وصوت. إن منع المتصفح الصوت يُشغَّل عند أول لمسة */
         function welcomeChild() {
-            guideSay("مرحباً بك يا صديقي.. هل أنت مستعد لخوض تجربة في مدينتي؟", "Welcome.mp3");
-            if (voice) voice.play().catch(() => addEventListener('pointerdown', () => playVoice('Welcome.mp3'), { once: true }));
+            const welcomeText = "مرحباً بك يا صديقي.. هل أنت مستعد لخوض تجربة في مدينتي؟";
+            guideSay(welcomeText, "Welcome.mp3");
+            /* إن منع المتصفح الصوت: تختفي الفقاعة بعد 6 ثوانٍ، وعند أول لمسة تظهر من جديد مع الصوت */
+            if (voice) voice.play().catch(() => {
+                guideTimer = setTimeout(() => document.getElementById('bubble').classList.remove('show'), 6000);
+                addEventListener('pointerdown', () => guideSay(welcomeText, "Welcome.mp3"), { once: true });
+            });
         }
 
         /* ---------- رسالة بداية المهمة: الشخصية + صورة المكان + الأدوات (بدون كتابة) ---------- */
